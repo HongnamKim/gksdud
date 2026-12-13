@@ -19,21 +19,26 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        var missing: [String] = []
-        if !CGPreflightListenEventAccess() { missing.append("입력 모니터링") }
-        if !CGPreflightPostEventAccess() { missing.append("손쉬운 사용") }
-        if !missing.isEmpty {
-            menu.addItem(label("권한 필요: " + missing.joined(separator: ", ")))
-            menu.addItem(action("다시 시작", #selector(relaunch)))
-            menu.addItem(.separator())
-        }
         menu.addItem(label("gksdud  v\(version)"))
+        menu.addItem(.separator())
+        let listen = CGPreflightListenEventAccess()
+        let access = CGPreflightPostEventAccess() && AXIsProcessTrusted()
+        menu.addItem(permission("입력 모니터링", on: listen, pane: "Privacy_ListenEvent"))
+        menu.addItem(permission("손쉬운 사용", on: access, pane: "Privacy_Accessibility"))
+        if !listen || !access {
+            // 인증서가 바뀌면 설정에는 켜진 채로 남은 예전 항목이 듣지 않는다.
+            menu.addItem(label("설정에 켜져 있는데 꺼짐이면 목록에서 지우고 다시 추가"))
+        }
+        if !listen || !access || !controller.startedWithPermissions {
+            menu.addItem(action("권한을 켠 뒤 다시 시작", #selector(relaunch)))
+        }
         menu.addItem(.separator())
         menu.addItem(action("켜짐", #selector(toggleEnabled), on: controller.settings.enabled))
         let fix = label("잘못 친 단어 고치기")
         fix.keyEquivalent = "\r"
         fix.keyEquivalentModifierMask = .control
         menu.addItem(fix)
+        menu.addItem(action("고친 뒤 입력 소스 맞추기", #selector(toggleMatchSource), on: controller.settings.matchSource))
         menu.addItem(.separator())
         let counts = controller.log.todayCounts()
         menu.addItem(label("오늘 변환 \(counts.fixes)번 · 되돌림 \(counts.undos)번"))
@@ -59,6 +64,14 @@ final class MenuController: NSObject, NSMenuDelegate {
         return item
     }
 
+    /// 켜진 권한은 보여주기만 하고, 꺼진 권한은 누르면 시스템 설정의 그 화면을 연다.
+    private func permission(_ name: String, on: Bool, pane: String) -> NSMenuItem {
+        guard !on else { return label("\(name): 켜짐") }
+        let item = action("\(name): 꺼짐 — 설정 열기", #selector(openSettings(_:)))
+        item.representedObject = pane
+        return item
+    }
+
     private func action(_ title: String, _ selector: Selector, on: Bool? = nil) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: selector, keyEquivalent: "")
         item.target = self
@@ -68,9 +81,17 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     @objc private func toggleEnabled() { controller.setEnabled(!controller.settings.enabled) }
 
+    @objc private func toggleMatchSource() { controller.setMatchSource(!controller.settings.matchSource) }
+
     @objc private func toggleApp(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
         controller.setDisabled(!controller.settings.isDisabled(app: id), app: id)
+    }
+
+    @objc private func openSettings(_ sender: NSMenuItem) {
+        guard let pane = sender.representedObject as? String,
+              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     @objc private func openLogs() {

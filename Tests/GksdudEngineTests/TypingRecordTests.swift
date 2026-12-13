@@ -289,3 +289,44 @@ struct SelectionRecordTests {
         #expect(TypingRecord(text: "v0.1 테스트 deploy").text == "v0.1 테스트 deploy")
     }
 }
+
+/// 고친 뒤 입력 소스 맞추기(섞어 쓰기에 맞추기): true 한글, false 영문, nil 그대로.
+struct MatchSourceTests {
+    private func match(_ script: String, korean: Bool) -> Bool? {
+        var r = TypingRecord()
+        play(script, korean: korean, into: &r)
+        let fix = r.press(isWord: dict.isWord)
+        #expect(fix != nil)
+        return fix?.matchKorean
+    }
+
+    @Test("고친 뒤 커서 앞이 한글이면 한글로 맞춘다")
+    func endsInHangul() {
+        #expect(match("dkssud", korean: false) == true)
+        #expect(match("gksdudwjsghksdl freegkrp ehlqslek", korean: false) == true)
+        #expect(match("skQmwl dksgdmsep?", korean: false) == true)
+        #expect(match("buildgksms wnd", korean: true) == true)
+    }
+
+    @Test("한국어 문장 속 영어 단어는 그대로 둔다")
+    func englishWordInKorean() {
+        #expect(match("claude", korean: true) == nil)
+        #expect(match("rmrj docker compose", korean: true) == nil)
+        #expect(match("dkssud test", korean: false) == nil)
+        #expect(match("docker 15", korean: true) == nil)  // 글자 없는 덩어리는 단어로 세지 않는다
+    }
+
+    @Test("한글 없이 두 단어 이상이 영어면 영문으로 맞춘다")
+    func englishSentence() {
+        #expect(match("docker compose", korean: true) == false)
+    }
+
+    @Test("되돌림은 맞추지 않는다(되돌리기는 앱이 원래 입력 소스로 돌린다)")
+    func undoDoesNotMatch() {
+        var r = TypingRecord()
+        play("dkssud!", korean: false, into: &r)
+        let undo = r.press(isWord: dict.isWord)
+        #expect(undo?.action == .undo)
+        #expect(undo?.matchKorean == nil)
+    }
+}

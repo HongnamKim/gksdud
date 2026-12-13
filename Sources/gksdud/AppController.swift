@@ -14,6 +14,9 @@ final class AppController {
     var lastPress: Date?
     var lastToggleKey: Date?  // 한/영 키(F13, Caps Lock)를 마지막으로 누른 때
     var lastSource = InputSource.currentID()
+    var revertSource: String?  // 방금 고치면서 입력 소스를 바꿨다면 그 전 입력 소스(되돌릴 때 돌아간다)
+    var appSwitchedTo: String?  // 앱이 바꾼 입력 소스(기록에서 직접 바꾼 것과 가리려고)
+    var startedWithPermissions = false  // 권한을 켠 뒤에는 다시 시작해야 키 듣기가 된다
 
     init(log: EventLog, historyFile: URL) {
         self.log = log
@@ -27,10 +30,12 @@ final class AppController {
         let listen = CGPreflightListenEventAccess(), post = CGPreflightPostEventAccess()
         if !listen { CGRequestListenEventAccess() }
         if !post { CGRequestPostEventAccess() }
+        startedWithPermissions = listen && post && AXIsProcessTrusted()
         let status = updateHotkey()
         log.write("start", [
             "version": version, "listen": listen, "post": post, "ax": AXIsProcessTrusted(),
-            "hotkey": Int(status), "enabled": settings.enabled, "source": InputSource.currentID(),
+            "hotkey": Int(status), "enabled": settings.enabled, "match_source": settings.matchSource,
+            "source": InputSource.currentID(),
         ])
         KeyListener.start(
             onEvent: { [weak self] in self?.handle($0) },
@@ -53,6 +58,10 @@ final class AppController {
             if let lastPress { fields["since_press_ms"] = Int(Date().timeIntervalSince(lastPress) * 1000) }
             // 직접 바꿨는지 저절로 바뀌었는지 가리려고, 한/영 키를 누른 지 얼마나 됐는지 남긴다.
             if let lastToggleKey { fields["since_toggle_key_ms"] = Int(Date().timeIntervalSince(lastToggleKey) * 1000) }
+            if id == appSwitchedTo {
+                fields["by_app"] = true
+                appSwitchedTo = nil
+            }
             log.write("source", fields)
         }
     }
@@ -73,6 +82,11 @@ final class AppController {
         settings.enabled = on
         log.write("settings", ["enabled": on])
         updateHotkey()
+    }
+
+    func setMatchSource(_ on: Bool) {
+        settings.matchSource = on
+        log.write("settings", ["match_source": on])
     }
 
     func setDisabled(_ off: Bool, app: String) {
@@ -116,6 +130,8 @@ final class AppController {
         let mode = selected == nil ? "keys" : "selection"
         let pieces = record.debug
         let source = InputSource.currentID()
+        let back = revertSource
+        revertSource = nil
         guard let fix = record.press(isWord: SpellDictionary.isWord) else {
             // 선택은 그대로 남아 있어서, 이어 치면 선택이 바뀐다: 기록과 화면이 어긋나지 않게 비운다.
             if selected != nil { record.reset() }
@@ -123,26 +139,49 @@ final class AppController {
             return
         }
         let korean = InputSource.isKorean(source)
+        // 고친 뒤 다음에 칠 언어로 입력 소스를 맞춘다. 되돌리면 그 고침에서 바꾼 입력 소스도 돌린다.
+        var target: String?
+        if fix.action == .undo {
+            target = back
+        } else if settings.matchSource, let k = fix.matchKorean, k != korean {
+            target = InputSource.defaultID(korean: k)
+        }
+        if target == source { target = nil }
+        let paste = korean || target != nil
         let delete: Int, insert: String, sent: Bool
         if let selected {
             (delete, insert) = (selected.count, fix.new)
             sent = Sender.replaceSelection(with: insert, clipboard: clipboard)
         } else {
             (delete, insert) = TypingRecord.diff(fix.old, fix.new)
-            sent = Sender.send(delete: delete, insert: insert, korean: korean, clipboard: clipboard)
+            sent = Sender.send(delete: delete, insert: insert, korean: korean, paste: target != nil, clipboard: clipboard)
         }
-        if (korean || selected != nil) && !insert.isEmpty {
+        if (paste || selected != nil) && !insert.isEmpty {
             clipboard.scheduleRestore(after: 0.5) { [log] in
                 log.write("error", ["kind": "clipboard_restore_failed", "app": app])
             }
         }
         if !sent { log.write("error", ["kind": "send_failed", "app": app]) }
-        log.write("press", [
+        // 글자는 지금 입력 소스로 보내고, 앱이 받은 뒤에 입력 소스를 바꾼다(조합 중인 한글이 띄어쓰기로 끝난 뒤라야 한다).
+        if let target {
+            if fix.action == .fix { revertSource = source }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                guard let self else { return }
+                if InputSource.select(target) {
+                    appSwitchedTo = target
+                } else {
+                    log.write("error", ["kind": "source_select_failed", "id": target])
+                }
+            }
+        }
+        var fields: [String: Any] = [
             "app": app, "action": fix.action.rawValue, "mode": mode, "old": fix.old, "new": fix.new,
-            "delete": delete, "insert": insert, "pieces": pieces, "source": source,
+            "delete": delete, "insert": insert, "pieces": pieces, "source": source, "match_source": settings.matchSource,
             "words": fix.words.map { ["keys": $0.keys, "korean": $0.korean, "decision": $0.decision] },
             "ms": Int(Date().timeIntervalSince(started) * 1000),
-        ])
+        ]
+        if let target { fields["switch_to"] = target }
+        log.write("press", fields)
         writeHistory(fix, app: app)
     }
 
