@@ -43,15 +43,11 @@ public struct Fix: Equatable, Sendable {
     public let action: FixAction
     public let words: [WordDecision]
 
-    /// 고친 뒤 입력 소스 맞추기(섞어 쓰기에 맞추기): 한글로(true), 영문으로(false), 그대로(nil).
-    /// 커서 앞 글자가 한글이면 한글, 한글 없이 두 단어 이상이면 영문. 한국어 문장 속 영어 단어(claude, 이거 hello world)는
-    /// 다음에 칠 게 다시 한글이라 그대로 둔다. 되돌림은 앱이 원래 입력 소스로 돌린다.
+    /// 고친 뒤 입력 소스 맞추기: 커서 바로 앞 글자의 언어로 맞춘다. 한글이면 true, 영어면 false.
+    /// 되돌림은 nil: 앱이 원래 입력 소스로 돌린다.
     public var matchKorean: Bool? {
         guard action == .fix, let last = new.last(where: \.isLetter) else { return nil }
-        if isHangul(last) { return true }
-        if new.contains(where: isHangul) { return nil }
-        let words = new.split(whereSeparator: \.isWhitespace).filter { $0.contains(where: \.isLetter) }
-        return words.count >= 2 ? false : nil
+        return isHangul(last)
     }
 }
 
@@ -124,7 +120,10 @@ public struct TypingRecord: Sendable {
     mutating func letter(_ c: Character, korean k: Bool) {
         undo = nil
         if let last = pieces.last, last.keys.isEmpty {
-            pieces[pieces.count - 1].korean = k  // 띄어쓰기 뒤 첫 글자: 이 조각의 입력 소스를 정한다
+            // 띄어쓰기 뒤 첫 글자: 이 조각의 입력 소스를 정하고 조합을 새로 시작한다
+            // (첫 글자를 지웠거나 띄어쓰기로 끝난 채 고쳐서 빈 조각이 조합이 끝난 상태로 남아 있을 수 있다).
+            pieces[pieces.count - 1].korean = k
+            pieces[pieces.count - 1].composing = true
         } else if let last = pieces.last, !last.flipped, last.korean == k, !(k && !last.composing) {
             // 같은 조각에 이어 친다
         } else {

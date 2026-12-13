@@ -9,7 +9,7 @@ final class Settings {
         set { defaults.set(newValue, forKey: "enabled") }
     }
 
-    /// 고친 뒤 다음에 칠 언어로 입력 소스를 맞출지(섞어 쓰기에 맞추기). 끄면 그대로 둔다.
+    /// 고친 뒤 커서 앞 글자의 언어로 입력 소스를 맞출지. 끄면 그대로 둔다.
     var matchSource: Bool {
         get { defaults.object(forKey: "matchSource") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "matchSource") }

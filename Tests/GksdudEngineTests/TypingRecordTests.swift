@@ -78,6 +78,16 @@ struct TypingRecordTests {
         #expect(text("dkssud", korean: true) == "안녕")
     }
 
+    @Test("단어 첫 글자를 지우고 다시 쳐도 이어서 조합한다")
+    func retypeFirstLetter() {
+        #expect(text("rk t<th", korean: true) == "가 소")
+    }
+
+    @Test("띄어쓰기로 끝난 채 고친 뒤 이어 쳐도 조합한다")
+    func typeAfterFixEndingInSpace() {
+        #expect(text("deploy !th", korean: true) == "deploy 소")
+    }
+
     @Test("띄어쓰기 뒤 지우기는 띄어쓰기만 지운다")
     func backspaceAfterSpace() {
         #expect(text("to <", korean: false) == "to")
@@ -290,7 +300,7 @@ struct SelectionRecordTests {
     }
 }
 
-/// 고친 뒤 입력 소스 맞추기(섞어 쓰기에 맞추기): true 한글, false 영문, nil 그대로.
+/// 고친 뒤 입력 소스 맞추기: 커서 앞 글자의 언어. true 한글, false 영문, nil 그대로(되돌림).
 struct MatchSourceTests {
     private func match(_ script: String, korean: Bool) -> Bool? {
         var r = TypingRecord()
@@ -308,17 +318,13 @@ struct MatchSourceTests {
         #expect(match("buildgksms wnd", korean: true) == true)
     }
 
-    @Test("한국어 문장 속 영어 단어는 그대로 둔다")
-    func englishWordInKorean() {
-        #expect(match("claude", korean: true) == nil)
-        #expect(match("rmrj docker compose", korean: true) == nil)
-        #expect(match("dkssud test", korean: false) == nil)
-        #expect(match("docker 15", korean: true) == nil)  // 글자 없는 덩어리는 단어로 세지 않는다
-    }
-
-    @Test("한글 없이 두 단어 이상이 영어면 영문으로 맞춘다")
-    func englishSentence() {
+    @Test("고친 뒤 커서 앞이 영어면 영문으로 맞춘다(한국어 문장 속 영어 단어도)")
+    func endsInEnglish() {
+        #expect(match("claude", korean: true) == false)
+        #expect(match("rmrj docker compose", korean: true) == false)
         #expect(match("docker compose", korean: true) == false)
+        #expect(match("docker 15", korean: true) == false)
+        #expect(match("dkssud test", korean: false) == false)
     }
 
     @Test("되돌림은 맞추지 않는다(되돌리기는 앱이 원래 입력 소스로 돌린다)")

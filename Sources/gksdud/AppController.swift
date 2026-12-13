@@ -15,7 +15,7 @@ final class AppController {
     var lastToggleKey: Date?  // 한/영 키(F13, Caps Lock)를 마지막으로 누른 때
     var lastSource = InputSource.currentID()
     var revertSource: String?  // 방금 고치면서 입력 소스를 바꿨다면 그 전 입력 소스(되돌릴 때 돌아간다)
-    var appSwitchedTo: String?  // 앱이 바꾼 입력 소스(기록에서 직접 바꾼 것과 가리려고)
+    var appSwitchedTo: (id: String, via: String)?  // 앱이 바꾼 입력 소스와 방법(기록에서 직접 바꾼 것과 가리려고)
     var startedWithPermissions = false  // 권한을 켠 뒤에는 다시 시작해야 키 듣기가 된다
 
     init(log: EventLog, historyFile: URL) {
@@ -58,8 +58,8 @@ final class AppController {
             if let lastPress { fields["since_press_ms"] = Int(Date().timeIntervalSince(lastPress) * 1000) }
             // 직접 바꿨는지 저절로 바뀌었는지 가리려고, 한/영 키를 누른 지 얼마나 됐는지 남긴다.
             if let lastToggleKey { fields["since_toggle_key_ms"] = Int(Date().timeIntervalSince(lastToggleKey) * 1000) }
-            if id == appSwitchedTo {
-                fields["by_app"] = true
+            if let s = appSwitchedTo, s.id == id {
+                fields["by_app"] = s.via
                 appSwitchedTo = nil
             }
             log.write("source", fields)
@@ -167,8 +167,8 @@ final class AppController {
             if fix.action == .fix { revertSource = source }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                 guard let self else { return }
-                if InputSource.select(target) {
-                    appSwitchedTo = target
+                if let via = InputSource.switchTo(target) {
+                    appSwitchedTo = (target, via)
                 } else {
                     log.write("error", ["kind": "source_select_failed", "id": target])
                 }
