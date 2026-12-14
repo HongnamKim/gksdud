@@ -11,6 +11,6 @@ let package = Package(
             name: "gksdud", dependencies: ["GksdudEngine", "GksdudMac"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "GksdudEngineTests", dependencies: ["GksdudEngine"]),
         .testTarget(
-            name: "GksdudMacTests", dependencies: ["GksdudMac"], swiftSettings: [.swiftLanguageMode(.v5)]),
+            name: "GksdudMacTests", dependencies: ["GksdudMac", "GksdudEngine"], swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )

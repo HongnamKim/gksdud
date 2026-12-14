@@ -180,7 +180,7 @@ public struct TypingRecord: Sendable {
         }
     }
 
-    /// Ctrl+Enter: 기록 안에서 잘못 친 것 같은 단어만 고친다. 바로 다시 누르면 되돌린다. 고칠 게 없으면 nil.
+    /// 변환 단축키: 기록 안에서 잘못 친 것 같은 단어만 고친다. 바로 다시 누르면 되돌린다. 고칠 게 없으면 nil.
     public mutating func press(isWord: (String) -> Bool) -> Fix? {
         let old = text
         if let u = undo {

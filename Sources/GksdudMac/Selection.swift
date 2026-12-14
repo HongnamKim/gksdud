@@ -6,7 +6,7 @@ public enum Selection {
     public static func selectedText() -> String? {
         guard AXIsProcessTrusted() else { return nil }
         let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, 0.2)  // 바쁜 앱 때문에 Ctrl+Enter가 늦어지지 않게(모든 요소에 적용된다)
+        AXUIElementSetMessagingTimeout(system, 0.2)  // 바쁜 앱 때문에 단축키가 늦어지지 않게(모든 요소에 적용된다)
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
             let focused, CFGetTypeID(focused) == AXUIElementGetTypeID()

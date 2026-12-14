@@ -1,4 +1,5 @@
 import AppKit
+import GksdudEngine
 import ServiceManagement
 
 /// 메뉴 막대 아이콘과 메뉴. 열 때마다 새로 그린다.
@@ -36,8 +37,9 @@ final class MenuController: NSObject, NSMenuDelegate {
         menu.addItem(action("켜짐", #selector(toggleEnabled), on: controller.settings.enabled))
         let fix = label("잘못 친 단어 고치기")
         fix.keyEquivalent = "\r"
-        fix.keyEquivalentModifierMask = .control
+        fix.keyEquivalentModifierMask = modifiers(controller.settings.hotkey)
         menu.addItem(fix)
+        menu.addItem(hotkeyMenu())
         menu.addItem(action("고친 뒤 입력 소스 맞추기", #selector(toggleMatchSource), on: controller.settings.matchSource))
         menu.addItem(.separator())
         let counts = controller.log.todayCounts()
@@ -72,6 +74,35 @@ final class MenuController: NSObject, NSMenuDelegate {
         return item
     }
 
+    /// 단축키 프리셋. 모두 Return이라 표시 글자는 "\r"로 둔다.
+    private func hotkeyMenu() -> NSMenuItem {
+        let presets: [(String, Shortcut)] = [
+            ("Control + Return", .controlReturn),
+            ("Option + Return", Shortcut(keyCode: 36, option: true)),
+            ("Command + Return (보내기와 겹침)", Shortcut(keyCode: 36, command: true)),
+        ]
+        let sub = NSMenu()
+        for (title, s) in presets {
+            let item = action(title, #selector(chooseHotkey(_:)), on: s == controller.settings.hotkey)
+            item.keyEquivalent = "\r"
+            item.keyEquivalentModifierMask = modifiers(s)
+            item.representedObject = s
+            sub.addItem(item)
+        }
+        let item = NSMenuItem(title: "단축키", action: nil, keyEquivalent: "")
+        item.submenu = sub
+        return item
+    }
+
+    private func modifiers(_ s: Shortcut) -> NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if s.control { flags.insert(.control) }
+        if s.option { flags.insert(.option) }
+        if s.shift { flags.insert(.shift) }
+        if s.command { flags.insert(.command) }
+        return flags
+    }
+
     private func action(_ title: String, _ selector: Selector, on: Bool? = nil) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: selector, keyEquivalent: "")
         item.target = self
@@ -80,6 +111,11 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
 
     @objc private func toggleEnabled() { controller.setEnabled(!controller.settings.enabled) }
+
+    @objc private func chooseHotkey(_ sender: NSMenuItem) {
+        guard let s = sender.representedObject as? Shortcut else { return }
+        controller.setHotkey(s)
+    }
 
     @objc private func toggleMatchSource() { controller.setMatchSource(!controller.settings.matchSource) }
 
