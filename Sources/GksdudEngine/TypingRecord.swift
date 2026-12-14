@@ -42,6 +42,19 @@ public struct Fix: Equatable, Sendable {
     public let new: String
     public let action: FixAction
     public let words: [WordDecision]
+
+    /// 고친 뒤 입력 소스 맞추기: 커서 바로 앞 글자의 언어로 맞춘다. 한글이면 true, 영어면 false.
+    /// 되돌림은 nil: 앱이 원래 입력 소스로 돌린다.
+    public var matchKorean: Bool? {
+        guard action == .fix, let last = new.last(where: \.isLetter) else { return nil }
+        return isHangul(last)
+    }
+}
+
+/// 한글 음절이나 자모(ㄱ, ㅏ).
+func isHangul(_ ch: Character) -> Bool {
+    let v = ch.unicodeScalars.first!.value
+    return (0xAC00...0xD7A3).contains(v) || (0x3131...0x318E).contains(v)
 }
 
 /// 화면에 쳐진 글자를 키 기록으로 따라간다.
@@ -54,8 +67,7 @@ public struct TypingRecord: Sendable {
     /// 선택한 글자로 기록을 만든다. 한글은 두벌식 키로 되돌리고, 띄어쓰기·숫자·문장부호는 사이 글자가 된다.
     public init(text: String) {
         for ch in text {
-            let v = ch.unicodeScalars.first!.value
-            let korean = (0xAC00...0xD7A3).contains(v) || (0x3131...0x318E).contains(v)
+            let korean = isHangul(ch)
             if korean || (ch.isASCII && ch.isLetter) {
                 let keys = korean ? Dubeolsik.qwerty(from: String(ch)) : String(ch)
                 if let last = pieces.last, last.korean == korean || last.keys.isEmpty {
@@ -108,7 +120,10 @@ public struct TypingRecord: Sendable {
     mutating func letter(_ c: Character, korean k: Bool) {
         undo = nil
         if let last = pieces.last, last.keys.isEmpty {
-            pieces[pieces.count - 1].korean = k  // 띄어쓰기 뒤 첫 글자: 이 조각의 입력 소스를 정한다
+            // 띄어쓰기 뒤 첫 글자: 이 조각의 입력 소스를 정하고 조합을 새로 시작한다
+            // (첫 글자를 지웠거나 띄어쓰기로 끝난 채 고쳐서 빈 조각이 조합이 끝난 상태로 남아 있을 수 있다).
+            pieces[pieces.count - 1].korean = k
+            pieces[pieces.count - 1].composing = true
         } else if let last = pieces.last, !last.flipped, last.korean == k, !(k && !last.composing) {
             // 같은 조각에 이어 친다
         } else {

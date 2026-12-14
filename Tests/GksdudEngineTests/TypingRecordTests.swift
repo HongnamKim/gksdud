@@ -78,6 +78,16 @@ struct TypingRecordTests {
         #expect(text("dkssud", korean: true) == "안녕")
     }
 
+    @Test("단어 첫 글자를 지우고 다시 쳐도 이어서 조합한다")
+    func retypeFirstLetter() {
+        #expect(text("rk t<th", korean: true) == "가 소")
+    }
+
+    @Test("띄어쓰기로 끝난 채 고친 뒤 이어 쳐도 조합한다")
+    func typeAfterFixEndingInSpace() {
+        #expect(text("deploy !th", korean: true) == "deploy 소")
+    }
+
     @Test("띄어쓰기 뒤 지우기는 띄어쓰기만 지운다")
     func backspaceAfterSpace() {
         #expect(text("to <", korean: false) == "to")
@@ -287,5 +297,42 @@ struct SelectionRecordTests {
     @Test("보이는 글자가 그대로 text가 된다")
     func textRoundTrips() {
         #expect(TypingRecord(text: "v0.1 테스트 deploy").text == "v0.1 테스트 deploy")
+    }
+}
+
+/// 고친 뒤 입력 소스 맞추기: 커서 앞 글자의 언어. true 한글, false 영문, nil 그대로(되돌림).
+struct MatchSourceTests {
+    private func match(_ script: String, korean: Bool) -> Bool? {
+        var r = TypingRecord()
+        play(script, korean: korean, into: &r)
+        let fix = r.press(isWord: dict.isWord)
+        #expect(fix != nil)
+        return fix?.matchKorean
+    }
+
+    @Test("고친 뒤 커서 앞이 한글이면 한글로 맞춘다")
+    func endsInHangul() {
+        #expect(match("dkssud", korean: false) == true)
+        #expect(match("gksdudwjsghksdl freegkrp ehlqslek", korean: false) == true)
+        #expect(match("skQmwl dksgdmsep?", korean: false) == true)
+        #expect(match("buildgksms wnd", korean: true) == true)
+    }
+
+    @Test("고친 뒤 커서 앞이 영어면 영문으로 맞춘다(한국어 문장 속 영어 단어도)")
+    func endsInEnglish() {
+        #expect(match("claude", korean: true) == false)
+        #expect(match("rmrj docker compose", korean: true) == false)
+        #expect(match("docker compose", korean: true) == false)
+        #expect(match("docker 15", korean: true) == false)
+        #expect(match("dkssud test", korean: false) == false)
+    }
+
+    @Test("되돌림은 맞추지 않는다(되돌리기는 앱이 원래 입력 소스로 돌린다)")
+    func undoDoesNotMatch() {
+        var r = TypingRecord()
+        play("dkssud!", korean: false, into: &r)
+        let undo = r.press(isWord: dict.isWord)
+        #expect(undo?.action == .undo)
+        #expect(undo?.matchKorean == nil)
     }
 }

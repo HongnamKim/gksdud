@@ -36,18 +36,21 @@ public enum Sender {
 
     /// `delete`글자 지우고 `insert`를 넣는다. 입력 소스는 바꾸지 않는다.
     /// 한글 상태: 띄어쓰기로 조합 중인 글자를 끝내고, 그 띄어쓰기까지 지운 뒤 붙여넣는다(되돌리기는 부르는 쪽이 예약한다).
-    /// 영문 상태: 지운 뒤 글자를 하나씩 보낸다.
-    public static func send(delete: Int, insert: String, korean: Bool, clipboard: ClipboardSwap) -> Bool {
+    /// 영문 상태: 지운 뒤 글자를 하나씩 보낸다. `paste`면 붙여넣는다(곧 한글 입력기로 바꿀 때: 늦게 닿은 글자가 ㅁ으로 읽히지 않게).
+    public static func send(delete: Int, insert: String, korean: Bool, paste: Bool, clipboard: ClipboardSwap) -> Bool {
         var ok = true
         if korean {
             ok = key(49) && ok
             for _ in 0..<(delete + 1) { ok = key(51) && ok }
+        } else {
+            for _ in 0..<delete { ok = key(51) && ok }
+        }
+        if korean || paste {
             if !insert.isEmpty {
                 clipboard.put(insert)
                 ok = key(9, flags: .maskCommand) && ok  // Cmd+V
             }
         } else {
-            for _ in 0..<delete { ok = key(51) && ok }
             for ch in insert { ok = text(String(ch)) && ok }
         }
         return ok
