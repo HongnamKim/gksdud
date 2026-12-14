@@ -52,6 +52,17 @@ struct KeyActionTests {
         #expect(KeyAction.from(keyCode: 36, control: true, option: true) == .reset)
     }
 
+    @Test("고른 단축키를 단축키로 알아보고, 예전 Control+Return은 기록을 비운다")
+    func chosenHotkey() {
+        let option = Shortcut(keyCode: 36, option: true)
+        let command = Shortcut(keyCode: 36, command: true)
+        #expect(KeyAction.from(keyCode: 36, option: true, hotkey: option) == .hotkey)
+        #expect(KeyAction.from(keyCode: 36, control: true, hotkey: option) == .reset)
+        #expect(KeyAction.from(keyCode: 36, command: true, hotkey: command) == .hotkey)
+        #expect(KeyAction.from(keyCode: 36, command: true, option: true, hotkey: command) == .reset)
+        #expect(KeyAction.from(keyCode: 36, shift: true, option: true, hotkey: option) == .reset)
+    }
+
     @Test("Caps Lock이 켜진 글자는 따라가지 않는다")
     func capsLockOnResets() {
         #expect(KeyAction.from(keyCode: 0, capsLock: true) == .reset)

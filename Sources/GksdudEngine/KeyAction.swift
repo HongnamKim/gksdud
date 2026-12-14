@@ -4,7 +4,7 @@ public enum KeyAction: Equatable, Sendable {
     case separator(String)   // 띄어쓰기, 숫자, 문장부호: 한글이든 영문이든 같은 글자로 찍힌다
     case backspace
     case toggle              // 한/영(F13)
-    case hotkey              // Ctrl+Enter 자체
+    case hotkey              // 변환 단축키 자체
     case reset               // 그 밖의 키: 커서가 움직였을 수 있으니 기록을 비운다
 
     static let letters: [Int: Character] = [
@@ -21,12 +21,14 @@ public enum KeyAction: Equatable, Sendable {
         47: (".", ">"), 44: ("/", "?"),
     ]
 
-    /// `capsLock`: Caps Lock이 켜져 있음. `characters`: 이벤트에 실린 글자 수(텍스트 확장 앱은 한 이벤트에 여러 글자를 싣는다).
+    /// `capsLock`: Caps Lock이 켜져 있음. `characters`: 이벤트에 실린 글자 수(텍스트 확장 앱은 한 이벤트에 여러 글자를 싣는다). `hotkey`: 고른 변환 단축키.
     public static func from(
         keyCode: Int, shift: Bool = false, command: Bool = false, control: Bool = false, option: Bool = false,
-        capsLock: Bool = false, characters: Int = 1
+        capsLock: Bool = false, characters: Int = 1, hotkey: Shortcut = .controlReturn
     ) -> KeyAction {
-        if keyCode == 36 && control && !shift && !command && !option { return .hotkey }
+        if Shortcut(keyCode: keyCode, control: control, option: option, shift: shift, command: command) == hotkey {
+            return .hotkey
+        }
         if keyCode == 105 { return .toggle }
         if command || control || option || characters > 1 { return .reset }
         if let c = letters[keyCode] { return capsLock ? .reset : .letter(shift ? Character(c.uppercased()) : c) }

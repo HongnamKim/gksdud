@@ -3,7 +3,7 @@ import Carbon
 import GksdudEngine
 import GksdudMac
 
-/// 키 기록, Ctrl+Enter, 글자 보내기, 기록 남기기를 잇는다. 모두 메인 스레드에서 돈다.
+/// 키 기록, 단축키, 글자 보내기, 기록 남기기를 잇는다. 모두 메인 스레드에서 돈다.
 final class AppController {
     var record = TypingRecord()
     let log: EventLog
@@ -34,7 +34,7 @@ final class AppController {
         let status = updateHotkey()
         log.write("start", [
             "version": version, "listen": listen, "post": post, "ax": AXIsProcessTrusted(),
-            "hotkey": Int(status), "enabled": settings.enabled, "match_source": settings.matchSource,
+            "hotkey": Int(status), "shortcut": settings.hotkey.symbol, "enabled": settings.enabled, "match_source": settings.matchSource,
             "source": InputSource.currentID(),
         ])
         KeyListener.start(
@@ -66,14 +66,14 @@ final class AppController {
         }
     }
 
-    /// 켜져 있고 맨 앞 앱에서 끄지 않았을 때만 단축키를 등록한다. 끈 앱에서는 Ctrl+Enter가 그 앱으로 그대로 간다.
+    /// 켜져 있고 맨 앞 앱에서 끄지 않았을 때만 단축키를 등록한다. 끈 앱에서는 단축키가 그 앱으로 그대로 간다.
     @discardableResult
     func updateHotkey() -> OSStatus {
         guard settings.enabled && !settings.isDisabled(app: frontApp) else {
             hotkey.unregister()
             return noErr
         }
-        let status = hotkey.register()
+        let status = hotkey.register(settings.hotkey)
         if status != noErr { log.write("error", ["kind": "hotkey_register_failed", "status": Int(status)]) }
         return status
     }
@@ -81,6 +81,18 @@ final class AppController {
     func setEnabled(_ on: Bool) {
         settings.enabled = on
         log.write("settings", ["enabled": on])
+        updateHotkey()
+    }
+
+    /// 새 키 등록이 실패하면 예전 키로 되돌린다(메뉴 체크도 예전 키에 남는다). 실패 자체는 updateHotkey가 기록한다.
+    func setHotkey(_ s: Shortcut) {
+        let old = settings.hotkey
+        guard s != old else { return }
+        settings.hotkey = s
+        log.write("settings", ["shortcut": s.symbol])
+        guard updateHotkey() != noErr else { return }
+        settings.hotkey = old
+        log.write("settings", ["shortcut": old.symbol, "reverted": true])
         updateHotkey()
     }
 
@@ -107,7 +119,7 @@ final class AppController {
         guard e.isKey else { record.reset(); return }  // 마우스를 누르면 커서가 움직였을 수 있다
         let action = KeyAction.from(
             keyCode: e.keyCode, shift: e.shift, command: e.command, control: e.control, option: e.option,
-            capsLock: e.capsLock, characters: e.characters)
+            capsLock: e.capsLock, characters: e.characters, hotkey: settings.hotkey)
         if action == .toggle { lastToggleKey = Date() }
         record.apply(action, korean: korean)
     }
